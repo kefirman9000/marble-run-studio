@@ -264,6 +264,7 @@ window.addEventListener('error',e=>bad(e.message));setTimeout(()=>bad(''),30000)
 <div class="row"><label class="l" for="pace">Cut pace</label>
         <select id="pace"><option value="calm">Calm · long, steady shots</option><option value="normal" selected>Normal</option><option value="fast">Energetic · quick cuts</option></select></div>
 <div class="row"><label class="l" for="cdist">Distance</label><select id="cdist"><option value="0.85">Close</option><option value="1.15" selected>Normal</option><option value="1.5">Wide · more context</option></select></div>
+<div class="row"><label class="l" for="spiralcam">Spirals</label><select id="spiralcam"><option value="steady" selected>Steady side view</option><option value="follow">Follow the marbles around</option></select></div>
 <div class="row"><label class="l" for="fov">Lens</label><input type="range" id="fov" min="28" max="80" value="48"></div>
 <div class="row"><label class="l" for="pip">Picture-in-picture</label><select id="pip"><option value="off">Off</option><option value="leader">Leader cam</option><option value="battle">Battle for 1st</option><option value="last">Last place cam</option><option value="smart">Smart · best battle on track</option><option value="busy">Busiest obstacle</option><option value="auto" selected>Auto · best action off the main camera</option></select></div>
 <div class="row"><label class="l" for="shake">Camera feel</label>
@@ -770,12 +771,21 @@ function propsAurora(S,r){const tx=canvasTex(64,256,(x,w,h)=>{const g=x.createLi
 let LIFE=[];
 function lifeTick(t){for(const L of LIFE)L(t)}
 function buildLife(S,r,ext,gy){const cx=TR.center.x,cz=TR.center.z,m4=new THREE.Matrix4(),qq=new THREE.Quaternion(),eu=new THREE.Euler(),sc=new V(),pp=new V();
- const flock=(n,col,size,hMin,hMax,rad,speed,wingCol)=>{// wings flap; birds circle in loose rings
-  const wg=new THREE.PlaneGeometry(1,0.42);wg.translate(0.5,0,0);const mat=new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:0.8}),L=new THREE.InstancedMesh(wg,mat,n*2),B=new THREE.InstancedMesh(new THREE.SphereGeometry(0.22,8,6),new THREE.MeshStandardMaterial({color:wingCol||col,roughness:0.7}),n);L.frustumCulled=false;B.frustumCulled=false;decor.add(L);decor.add(B);
-  const bd=[];for(let i=0;i<n;i++)bd.push({a:r()*6.28,R:rad*(0.6+r()*0.6),h:hMin+r()*(hMax-hMin),w:speed*(0.8+r()*0.4)*(r()<0.15?-1:1),ph:r()*6.28,f:5+r()*3,cx:cx+(r()-0.5)*ext*0.4,cz:cz+(r()-0.5)*ext*0.4});
-  LIFE.push(t=>{for(let i=0;i<n;i++){const b=bd[i],a=b.a+t*b.w/b.R,x=b.cx+Math.cos(a)*b.R,z=b.cz+Math.sin(a)*b.R,y=gy+b.h+Math.sin(t*0.4+b.ph)*3,yaw=Math.atan2(-Math.sin(a)*Math.sign(b.w),Math.cos(a)*Math.sign(b.w))+Math.PI/2,fl=Math.sin(t*b.f+b.ph)*0.7;
-   pp.set(x,y,z);sc.set(size*0.6,size*0.6,size*1.6);qq.setFromEuler(eu.set(0,yaw,0));m4.compose(pp,qq,sc);B.setMatrixAt(i,m4);
-   for(const sd of [-1,1]){qq.setFromEuler(eu.set(0,yaw,0,'YXZ'));const q2=new THREE.Quaternion().setFromEuler(eu.set(0,sd<0?Math.PI:0,sd<0?-fl:fl));qq.multiply(q2);sc.set(size*1.6,size,size);m4.compose(pp,qq,sc);L.setMatrixAt(i*2+(sd>0?1:0),m4)}}
+ const flock=(n,col,size,hMin,hMax,rad,speed,wingCol)=>{// real flight: body points where it flies, flat tapered wings, flap bursts then glides, banks into the turn
+  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0.32, 1,0,0.08, 0.92,0,-0.12, 0,0,0.32, 0.92,0,-0.12, 0,0,-0.24],3));wg.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({color:col,side:THREE.DoubleSide,roughness:0.8}),L=new THREE.InstancedMesh(wg,mat,n*2);
+  const bg=new THREE.SphereGeometry(0.5,10,8);bg.scale(0.34,0.3,1);const B=new THREE.InstancedMesh(bg,new THREE.MeshStandardMaterial({color:wingCol||col,roughness:0.7}),n);
+  L.frustumCulled=false;B.frustumCulled=false;L.userData.noOcc=true;B.userData.noOcc=true;decor.add(L);decor.add(B);
+  const bd=[];for(let i=0;i<n;i++)bd.push({a:r()*6.28,R:rad*(0.6+r()*0.6),h:hMin+r()*(hMax-hMin),w:speed*(0.8+r()*0.4)*(r()<0.15?-1:1),ph:r()*6.28,g:r()*6.28,gs:0.35+r()*0.3,f:7+r()*3,cx:cx+(r()-0.5)*ext*0.4,cz:cz+(r()-0.5)*ext*0.4});
+  const qY=new THREE.Quaternion(),qR=new THREE.Quaternion(),qW=new THREE.Quaternion(),Z=new V(0,0,1),Yax=new V(0,1,0);
+  LIFE.push(t=>{for(let i=0;i<n;i++){const b=bd[i],sg=Math.sign(b.w),a=b.a+t*b.w/b.R,x=b.cx+Math.cos(a)*b.R,z=b.cz+Math.sin(a)*b.R,y=gy+b.h+Math.sin(t*0.25+b.ph)*2.5;
+    const vx=-Math.sin(a)*sg,vz=Math.cos(a)*sg,yaw=Math.atan2(vx,vz);
+    // flap for a couple of seconds, then glide with wings held slightly up
+    const flapAmt=0.15+0.85*sm(clamp(Math.sin(t*b.gs+b.g)*2+0.4,0,1)),fl=0.12+Math.sin(t*b.f+b.ph)*0.6*flapAmt;
+    const rx=Math.cos(yaw),rz=-Math.sin(yaw),bank=(-(Math.cos(a))*rx-(Math.sin(a))*rz)>0?-0.3:0.3;
+    qY.setFromAxisAngle(Yax,yaw);qR.setFromAxisAngle(Z,bank);qq.copy(qY).multiply(qR);
+    pp.set(x,y,z);sc.set(size,size,size);m4.compose(pp,qq,sc);B.setMatrixAt(i,m4);
+    for(const sd of [-1,1]){qW.setFromAxisAngle(Z,sd>0?fl:-fl);const q=qq.clone().multiply(qW);sc.set(size*1.3*sd,size,size*1.1);m4.compose(pp,q,sc);L.setMatrixAt(i*2+(sd>0?1:0),m4)}}
    L.instanceMatrix.needsUpdate=true;B.instanceMatrix.needsUpdate=true})};
  const S2=S.life||[];
  if(S2.includes('birds'))flock(16,'#3a3a44',1.1,22,48,ext*0.9,9,'#2a2a30');
@@ -2107,7 +2117,7 @@ function onFinish(m){
 }
 
 /* ---------- camera ---------- */
-let ZS_MAIN=false,camMode='director',focusId='leader',fov=48,tspot=null,lspot=null,lastFocus=null;
+let STEADY_T=-9,ZS_MAIN=false,camMode='director',focusId='leader',fov=48,tspot=null,lspot=null,lastFocus=null;
 const cam={pos:new V(0,20,40),look:new V(),dPos:new V(),dLook:new V()};
 // tall and square frames see far less side to side at the same vertical lens, so they get a wider lens and step back for context
 function frameAdj(){const a=W/H;return a<0.8?{fov:1.28,dist:1.26,wide:1.6}:a<1.25?{fov:1.12,dist:1.1,wide:1.15}:{fov:1,dist:1,wide:1}}
@@ -2185,6 +2195,10 @@ function zoneShot0(z,o,look){
  else if(z.type==='ferris'){const fm=focusM(),C=z.Cv;o.copy(C).addScaledVector(z.E3,z.dL+z.XL+z.R*1.6+3).addScaledVector(z.E1,-z.R*0.35).add(new V(0,-z.R*0.2,0));look.copy(C).addScaledVector(z.E3,z.dL);if(fm&&fm.mode==='ferris')look.lerp(fm.pos,0.45)}
  else if(z.type==='tower'||z.type==='swirl'){const fm=focusM();const inZ=fm&&phase==='race'&&fm.s>z.s0-6&&fm.s<z.s1+4,yMid=(()=>{at(z.s0,F2);const a=F2.p.y;at(z.s1,F2);return (a+F2.p.y)/2})();const y=inZ?fm.pos.y:yMid;at(z.s0,F2);const a=new V(F2.p.x-z.C.x,0,F2.p.z-z.C.z).normalize().applyAxisAngle(UP,sd*0.9);
    if(!inZ){o.set(z.C.x,y+2.6,z.C.z).addScaledVector(a,z.R+6.5);look.set(z.C.x,y-0.4,z.C.z)}
+   else if(($('#spiralcam')||{}).value!=='follow'){// steady side view: fixed angle, far enough back to frame the whole width; it only rises and falls with the marbles
+    const vh=THREE.MathUtils.degToRad((camera.fov||48)*0.5),hh=Math.atan(Math.tan(vh)*Math.min(1,camera.aspect)),d=z.R+(z.R+1.6)/Math.tan(hh*0.85);if(ZS_MAIN)STEADY_T=raceT;
+    if(z._sy==null||raceT-(z._syT||0)>1)z._sy=y;else z._sy+=(y-z._sy)*Math.min(1,(raceT-z._syT)*1.6);z._syT=raceT;const yc=z._sy;
+    o.set(z.C.x,yc+1.4+d*0.12,z.C.z).addScaledVector(a,d);look.set(z.C.x,yc-0.2,z.C.z)}
    else{// follow the marble round the spiral (limited turn speed) so the near turns never sit between camera and marble
     const rx=fm.pos.x-z.C.x,rz=fm.pos.z-z.C.z,r2=Math.max(0.5,rx*rx+rz*rz),om=fm.V?(rx*fm.V.z-rz*fm.V.x)/r2:0,want=Math.atan2(rz,rx)+clamp(om*0.35,-0.7,0.7);// lead in the direction it travels
     const dtz=Math.max(0,raceT-(z._azT||0));if(z._az==null||dtz>1||z._fm!==fm.id){let d0=z._az==null?0:Math.atan2(Math.sin(want-z._az),Math.cos(want-z._az));if(z._az==null||dtz>1||Math.abs(d0)>1.6){z._az=want;z._azv=0;if(dtz<=1&&ZS_MAIN)dir.reqCut=true}z._fm=fm.id}
@@ -2333,10 +2347,13 @@ function updateCamera(dt){
    else if(raceT>occ.hold&&okWith([0,0,1]))occ.cw=[0,0,1]}
   const k=Math.min(1,dt*3.2);for(let q=0;q<3;q++)occ.cc[q]+=(occ.cw[q]-occ.cc[q])*k;cam.dPos.copy(viewAt(cam.dLook,cam.dPos,occ.cc));bowlRule(cam.dPos,cam.dLook)}
  // frame keeper: the shot may aim anywhere, but the followed marble (and where it will be in a moment) stays inside the inner part of the frame
- if(phase==='race'&&m&&m.fin==null&&!dir.fin&&!['orbit','overview','overhead'].includes(camMode)){const vh=THREE.MathUtils.degToRad(camera.fov*0.5),half=Math.min(vh,Math.atan(Math.tan(vh)*camera.aspect)),lim=half*0.62;
+ if(phase==='race'&&m&&m.fin==null&&!dir.fin&&!['orbit','overview','overhead'].includes(camMode)){const vh=THREE.MathUtils.degToRad(camera.fov*0.5),half=Math.min(vh,Math.atan(Math.tan(vh)*camera.aspect)),lim=half*(raceT-STEADY_T<0.2?0.92:0.62);// a steady spiral shot already frames the whole spiral: don't pan it
   // checked from both where the camera is heading and where it actually is right now (it can lag a moving shot by metres)
   for(const org of [cam.dPos,cam.pos]){const dv=cam.dLook.clone().sub(org),L=dv.length();if(L<0.5)continue;dv.divideScalar(L);for(const k of [0,0.3]){const tp=k?m.pos.clone().addScaledVector(m.V||_zero3,k):m.pos,g=tp.clone().sub(org);const gl=g.length();if(gl<0.5)continue;g.divideScalar(gl);const a=Math.acos(clamp(dv.dot(g),-1,1));
    if(a>lim){const ax=new V().crossVectors(dv,g);if(ax.lengthSq()>1e-8){ax.normalize();dv.applyAxisAngle(ax,a-lim)}}}cam.dLook.copy(org).addScaledVector(dv,L)}}
+ // safety: a bad number anywhere in a shot must never freeze the picture; fall back to where the camera was
+ {const ok=v=>Number.isFinite(v.x)&&Number.isFinite(v.y)&&Number.isFinite(v.z);if(!ok(cam.dPos)||!ok(cam.dLook)){if(!cam.goodP)cam.goodP=new V(0,20,30),cam.goodL=new V();cam.dPos.copy(ok(cam.pos)?cam.pos:cam.goodP);cam.dLook.copy(ok(cam.look)?cam.look:cam.goodL)}
+  if(!ok(cam.pos)||!ok(cam.look)){cam.pos.copy(cam.dPos);cam.look.copy(cam.dLook);if(cam.vP){cam.vP.set(0,0,0);cam.vL.set(0,0,0)}if(cam.pd)cam.pd.set(0,0,0)}else{(cam.goodP||(cam.goodP=new V())).copy(cam.pos);(cam.goodL||(cam.goodL=new V())).copy(cam.look)}}
  if(dir.reqCut){dir.reqCut=false;if(phase!=='race'||raceT-(dir.lastCut??-9)>1.2)snap=true;else dir.glide=raceT}// never two cuts within 1.2 s
  if(!snap&&cam.pos.distanceTo(cam.dPos)>(phase==='race'?45:70))snap=true;
  if(!cam.vP){cam.vP=new V();cam.vL=new V()}
@@ -2370,7 +2387,9 @@ let fadeCut=0;const occ={t:0,k:1,want:1,rc:new THREE.Raycaster(),d:new V(),w:new
 // What blocks a view: the track and its machines (world) and the scenery and ground (decor). Not: particles, lines, flying life, glass and other see-through bits, anything hidden.
 const OCC_RC=new THREE.Raycaster(),_ov=new V(),OCC_ROOTS=[];
 function occIgnore(o){if(o.isPoints||o.isLine||o.isSprite||o.userData.noOcc||(o.isInstancedMesh&&o.count>2500))return true;const mt=o.material;if(mt&&!Array.isArray(mt)&&(mt.visible===false||(mt.transparent&&mt.opacity<0.6)))return true;for(let q=o;q;q=q.parent)if(!q.visible)return true;return false}
-function occHit(a,b,nearA=0.45){_ov.subVectors(b,a);const L=_ov.length();if(L<0.8)return null;OCC_RC.set(a,_ov.divideScalar(L));OCC_RC.near=nearA;OCC_RC.far=L-0.2;OCC_ROOTS.length=0;OCC_ROOTS.push(world,decor);
+// at most RAY_MAX scene ray tests per frame: on a slow device a burst of them can stall the page for seconds
+let RAY_N=0;const RAY_MAX=40;
+function occHit(a,b,nearA=0.45){_ov.subVectors(b,a);const L=_ov.length();if(L<0.8)return null;if(++RAY_N>RAY_MAX)return null;OCC_RC.set(a,_ov.divideScalar(L));OCC_RC.near=nearA;OCC_RC.far=L-0.2;OCC_ROOTS.length=0;OCC_ROOTS.push(world,decor);
  // hills: sample the ground height along the line of sight (cheaper and exact compared with ray-testing the terrain mesh)
  const dir=OCC_RC.ray.direction;for(let t=nearA+0.5;t<L-0.3;t+=1.2){const x=a.x+dir.x*t,y=a.y+dir.y*t,z=a.z+dir.z*t;if(y<gY(x,z)+0.15)return t}
  for(const h of OCC_RC.intersectObjects(OCC_ROOTS,true))if(!occIgnore(h.object))return h.distance;return null}
@@ -2759,7 +2778,7 @@ let EXP=null,last=performance.now(),allDoneAt=0,busy=false,lastZoneLabel=null;
 let building=false,frameErr=0;
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;if(EXP||building)return;try{tick(dt)}catch(e){if(frameErr++<5)console.error(e)}}
 function tick(dt){
- idleClock+=dt;sky.material.uniforms.time.value=idleClock;
+ RAY_N=0;idleClock+=dt;sky.material.uniforms.time.value=idleClock;
  if(timers.length){const due=timers.filter(t=>t.at<=idleClock);if(due.length){for(const t of due)timers.splice(timers.indexOf(t),1);for(const t of due){try{t.fn()}catch(e){console.error(e)}}}}
  if(TR){
   phaseT+=dt;
@@ -3061,7 +3080,7 @@ function rebuildLook(){
 }
 function buildSync(){const o=trackOpts();opt.ko=o.ko;TR=generate(seed(),o);TR.cps=[];
  if(o.elim){const K=4;for(let k=1;k<=K;k++){let s=TR.gateS+(TR.finishS-TR.gateS)*k/(K+1);let i=idx(s);while(i<TR.n-1&&(TR.FL[i]!==0||!TR.SOL[i]||TR.K[i]!==0&&Math.abs(TR.K[i])>0.05))i++;TR.cps.push({s:i*SP,done:false})}}
- rebuildLook();resetRace();world.updateMatrixWorld(true);for(const z of TR.shots){try{zoneShot(z,new V(),new V())}catch(e){}}$('#trackinfo').textContent=Math.round(TR.finishS-TR.gateS)+' m · '+fmtLen()+' · '+TR.shots.length+' obstacles'}
+ rebuildLook();resetRace();world.updateMatrixWorld(true);for(const z of new Set([...TR.shots,...(TR.zones||[])])){try{zoneShot(z,new V(),new V())}catch(e){}}$('#trackinfo').textContent=Math.round(TR.finishS-TR.gateS)+' m · '+fmtLen()+' · '+TR.shots.length+' obstacles'}
 // ---- loading screen ----
 const LOAD={on:false,t0:0,tipI:Math.floor(Math.random()*9),tipT:null,
  tips:['Tip: keys 1–0 switch cameras, Space starts the race.','Tip: the same seed with the same settings always gives the same race.','Tip: Portrait format makes Shorts-ready vertical video.','Tip: try the Backyard treehouse or Toy playroom scenes.','Tip: Smooth export records at a steady 60 fps, even on a slow computer.','Tip: save your favourite setup as a preset to reuse it.','Tip: picture-in-picture shows the best action away from the main camera.','Tip: “No supports” makes the track float in the air.','Tip: turn knockouts off if you want every marble to finish.'],
@@ -3079,7 +3098,7 @@ async function build(title){const tok=++buildTok;LOAD.show(title||'Building your
   if(o.elim){const K=4;for(let k=1;k<=K;k++){let s=TR.gateS+(TR.finishS-TR.gateS)*k/(K+1);let i=idx(s);while(i<TR.n-1&&(TR.FL[i]!==0||!TR.SOL[i]||TR.K[i]!==0&&Math.abs(TR.K[i])>0.05))i++;TR.cps.push({s:i*SP,done:false})}}
   LOAD.step(TR.shots.length+' obstacles · building the track pieces and scenery…',0.45);await nextPaint();if(tok!==buildTok)return;
   rebuildLook();LOAD.step('Lining up the marbles…',0.85);await nextPaint();if(tok!==buildTok)return;
-  resetRace();world.updateMatrixWorld(true);for(const z of TR.shots){try{zoneShot(z,new V(),new V())}catch(e){}}
+  resetRace();world.updateMatrixWorld(true);for(const z of new Set([...TR.shots,...(TR.zones||[])])){try{zoneShot(z,new V(),new V())}catch(e){}}
   $('#trackinfo').textContent=Math.round(TR.finishS-TR.gateS)+' m · '+fmtLen()+' · '+TR.shots.length+' obstacles';
   LOAD.step('Ready!',1);saveLastSoon();
   if(!busy)say(TR.overlap?'Heads up: this track crosses through itself somewhere. Press New track for a cleaner one.':'Track ready. Press Race, or Race & record to capture a video.')}
@@ -3247,7 +3266,7 @@ function xReady(list){const o=$('#loadov');o.classList.add('on','solid');LOAD.on
 // Race & record (outside Export) also gets the ready screen, so a finished video is never missed
 function recReadyNotice(t){if(XP||tour)return;xReady([t])}
 function syncButtons(){const lock=busy||!!EXP;$('#race').disabled=lock;$('#recbtn').disabled=lock;if($('#xbtn'))$('#xbtn').disabled=lock;if($('#x_go'))$('#x_go').disabled=lock||!!XP;$('#surprise').disabled=lock;$('#stop').disabled=!busy&&!EXP;
- document.querySelectorAll('.tray select,.tray input,.tray .sm,.chip').forEach(el=>{if(el.closest('#cams')||['focus','title','fov','hud','pace','shake','acc','rows','vol','sub','spd','badges','replay','champ','gfx','rtx','cdist','grade','dstyle','pip','dof','recsplit','teams','vary','mode'].includes(el.id)||['o_titlecard','o_clock','o_count','o_winner','o_results','o_labels','o_comm','o_odds'].includes(el.id)||el.id.startsWith('o_')||['fx_trails','fx_conf','fx_vig','fx_xray'].includes(el.id))return;el.disabled=busy})}
+ document.querySelectorAll('.tray select,.tray input,.tray .sm,.chip').forEach(el=>{if(el.closest('#cams')||['focus','title','fov','hud','pace','shake','acc','rows','vol','sub','spd','badges','replay','champ','gfx','rtx','cdist','spiralcam','grade','dstyle','pip','dof','recsplit','teams','vary','mode'].includes(el.id)||['o_titlecard','o_clock','o_count','o_winner','o_results','o_labels','o_comm','o_odds'].includes(el.id)||el.id.startsWith('o_')||['fx_trails','fx_conf','fx_vig','fx_xray'].includes(el.id))return;el.disabled=busy})}
 function startRace(rec,cont){if(songUsed)pickSong();songUsed=true;
  if(!TR)return;if(!selected().length){say('Pick at least one marble first.');return}
  if(!cont&&XP&&XP.n>1){tour={n:XP.n,idx:0,pts:{},teamPts:{},base:seed(),table:[],kind:XP.kind,split:XP.split,rec:true}}
