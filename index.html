@@ -343,7 +343,7 @@ window.addEventListener('error',e=>bad(e.message));setTimeout(()=>bad(''),30000)
  const mk=kids(S.mar),[mMain,mRest]=split(mk,isH3('viewer'));const pMar=[grp('Racers',mMain,{extra:document.getElementById('count')}),grp('Viewer marbles & blocked words',mRest,{adv:true})];
  // Look: track engineering moves from Graphics to the track group
  const gk=kids(S.gfx),[gMain,gEng]=split(gk,isH3('track engineering'));const eng=gEng.filter(n=>!(n.tagName==='P'&&/Edge lights now start/.test(n.textContent)));
- const pLook=[grp('Scene',[row('scene'),row('light'),row('tod'),row('weather')]),grp('Track look',[row('mat'),row('tcol'),row('place'),...eng]),grp('Graphics & effects',[row('perf'),$('#perfnote'),row('gfx'),row('rtx'),row('grade'),...gMain.filter(n=>n.id!=='perfnote'&&!['perf','gfx','rtx','grade','glass','dof','pq'].some(id=>n.querySelector&&n.querySelector('#'+id)))]),grp('Advanced',[row('glass'),row('dof'),row('psize'),row('haze'),row('vdist'),row('pq')],{adv:true})];
+ const pLook=[grp('Scene',[row('scene'),row('light'),row('tod'),row('weather')]),grp('Track look',[row('mat'),row('tcol'),row('place'),...eng]),grp('Graphics & effects',[row('perf'),document.getElementById('perfnote'),row('gfx'),row('rtx'),row('grade'),...gMain.filter(n=>n.id!=='perfnote'&&!['perf','gfx','rtx','grade','glass','dof','pq'].some(id=>n.querySelector&&n.querySelector('#'+id)))]),grp('Advanced',[row('glass'),row('dof'),row('psize'),row('haze'),row('vdist'),row('pq')],{adv:true})];
  // Camera + on-screen graphics
  const ck=kids(S.cam),pCam=[grp('Camera',ck.filter(n=>!['cdist','fov','shake','pace'].some(id=>n.querySelector&&n.querySelector('#'+id)))),grp('On-screen graphics',kids(S.ovl)),grp('Advanced',[row('pace'),row('cdist'),row('fov'),row('shake')],{adv:true})];
  // Sound: music first
@@ -3279,6 +3279,8 @@ $('#preset0').onclick=()=>{if(DEFAULTS)loadSettings(JSON.parse(JSON.stringify(DE
 readOpts();applySize();applyNames('gems');renderChips();
 const DEFAULTS=getSettings();renderPresets();
 {const last=lsGet('mrs_last',null);if(last&&last.inputs&&last.inputs.sfx_land==='vineboom'&&!lsGet('mrs_mig_land',false)){last.inputs.sfx_land='none';lsSet('mrs_mig_land',true)}if(last&&last.inputs&&last.inputs.sfx_bucket==='boing'&&!lsGet('mrs_mig_bucket',false)){last.inputs.sfx_bucket='none';lsSet('mrs_mig_bucket',true)}if(last)try{applySettings(last)}catch(e){console.warn('could not restore settings',e)}}
+// phones and tablets start in portrait (Shorts 9:16), computers in YouTube 16:9; once only, so a format picked later sticks
+if(IS_MOBILE&&!lsGet('mrs_mig_mobfmt',false)){$('#fmt').value='1080x1920';lsSet('mrs_mig_mobfmt',true);try{applySize()}catch(e){}}
 build('Loading Marble Run Studio');
 requestAnimationFrame(frame);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!busy&&TR)buildWorld($('#mat').value)});
