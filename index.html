@@ -230,6 +230,8 @@ window.addEventListener('error',e=>bad(e.message));setTimeout(()=>bad(''),30000)
 <div class="row"><label class="l" for="vdist">View distance</label><select id="vdist"><option value="0.5">Near · moody</option><option value="1" selected>Normal</option><option value="2">Far</option><option value="4">Very far</option></select></div>
     </details>
     <details class="sec"><summary><h2>Graphics</h2></summary>
+<div class="row"><label class="l" for="perf">Performance</label><select id="perf"><option value="auto" selected>Auto · lighter on phones &amp; tablets</option><option value="fast">Fast · lighter on every device</option><option value="max">Max quality · use all settings below</option></select></div>
+<div class="row" id="perfnote" style="display:none;font-size:12px;opacity:.75;margin-top:-4px"></div>
 <div class="row"><label class="l" for="gfx">Graphics</label><select id="gfx"><option value="std">Standard · fastest</option><option value="high" selected>High · bloom glow</option><option value="ultra">Ultra · bloom + sharp shadows</option></select></div>
 <div class="row"><label class="l" for="rtx">RTX look</label><select id="rtx"><option value="on" selected>On · ambient occlusion, soft shadows</option><option value="off">Off · faster</option></select></div>
 <div class="row"><label class="l" for="glass">Glass</label><select id="glass"><option value="fast" selected>Fast</option><option value="refract">Refractive · real see-through</option></select></div>
@@ -341,7 +343,7 @@ window.addEventListener('error',e=>bad(e.message));setTimeout(()=>bad(''),30000)
  const mk=kids(S.mar),[mMain,mRest]=split(mk,isH3('viewer'));const pMar=[grp('Racers',mMain,{extra:document.getElementById('count')}),grp('Viewer marbles & blocked words',mRest,{adv:true})];
  // Look: track engineering moves from Graphics to the track group
  const gk=kids(S.gfx),[gMain,gEng]=split(gk,isH3('track engineering'));const eng=gEng.filter(n=>!(n.tagName==='P'&&/Edge lights now start/.test(n.textContent)));
- const pLook=[grp('Scene',[row('scene'),row('light'),row('tod'),row('weather')]),grp('Track look',[row('mat'),row('tcol'),row('place'),...eng]),grp('Graphics & effects',[row('gfx'),row('rtx'),row('grade'),...gMain.filter(n=>!['gfx','rtx','grade','glass','dof','pq'].some(id=>n.querySelector&&n.querySelector('#'+id)))]),grp('Advanced',[row('glass'),row('dof'),row('psize'),row('haze'),row('vdist'),row('pq')],{adv:true})];
+ const pLook=[grp('Scene',[row('scene'),row('light'),row('tod'),row('weather')]),grp('Track look',[row('mat'),row('tcol'),row('place'),...eng]),grp('Graphics & effects',[row('perf'),$('#perfnote'),row('gfx'),row('rtx'),row('grade'),...gMain.filter(n=>n.id!=='perfnote'&&!['perf','gfx','rtx','grade','glass','dof','pq'].some(id=>n.querySelector&&n.querySelector('#'+id)))]),grp('Advanced',[row('glass'),row('dof'),row('psize'),row('haze'),row('vdist'),row('pq')],{adv:true})];
  // Camera + on-screen graphics
  const ck=kids(S.cam),pCam=[grp('Camera',ck.filter(n=>!['cdist','fov','shake','pace'].some(id=>n.querySelector&&n.querySelector('#'+id)))),grp('On-screen graphics',kids(S.ovl)),grp('Advanced',[row('pace'),row('cdist'),row('fov'),row('shake')],{adv:true})];
  // Sound: music first
@@ -1226,7 +1228,7 @@ function buildWorld(matKey){
     else v=0.9+0.1*col[xx]+0.04*(rr()-0.5);
     const o=(yy*W+xx)*4,b=clamp(v,0,1)*255;im.data[o]=b;im.data[o+1]=b;im.data[o+2]=b;im.data[o+3]=255}
    x.putImageData(im,0,0);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.repeat.set(carbon?8:wood?2:4,carbon?5:wood?0.6:1);return t})();
- const GLR=$('#glass').value==='refract';
+ const GLR=glassRefr();
  const mkMat0=()=>GLR&&M.opacity?new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:Math.min(M.rough,0.06),metalness:0,transmission:1,thickness:0.22,ior:1.49,clearcoat:1,clearcoatRoughness:0.05,side:THREE.DoubleSide,attenuationColor:new THREE.Color(M.base||tc||'#ffffff'),attenuationDistance:2.2,iridescence:M.irid||0}):new THREE.MeshPhysicalMaterial({roughnessMap:M.opacity?null:SURF,map:M.opacity?null:DET,vertexColors:true,roughness:M.rough,metalness:M.metal||0,clearcoat:M.cc||0.2,clearcoatRoughness:0.15,side:THREE.DoubleSide,
   transparent:!!M.opacity,opacity:M.opacity||1,depthWrite:!M.opacity,iridescence:M.irid||0,iridescenceIOR:1.6,iridescenceThicknessRange:[150,700]});
  const mkMat=()=>{const m=mkMat0();if(WET){m.roughness*=0.45;m.clearcoat=1;m.clearcoatRoughness=0.04}return m};
@@ -1477,7 +1479,7 @@ const NOSUP=!!($('#fx_nosup')&&$('#fx_nosup').checked);
   }else if(z.type==='lift'&&z.kind==='screw'){
    const i0=Math.round(z.s0/SP),i1=Math.round(z.s1/SP);at(z.s0);const A=F.p.clone().addScaledVector(F.n,-0.59);at(z.s1);const B=F.p.clone().addScaledVector(F.n,-0.59);const len=A.distanceTo(B),ax=B.clone().sub(A).normalize();
    const g=new THREE.Group();g.position.copy(A);g.quaternion.setFromUnitVectors(UP,ax);world.add(g);
-   const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.66,0.66,len,40,1,true),new THREE.MeshPhysicalMaterial({color:'#e8f4ff',roughness:0.05,transmission:$('#glass').value==='refract'?1:0,transparent:true,opacity:0.28,thickness:0.1,side:THREE.DoubleSide,depthWrite:false,clearcoat:1}));tube.position.y=len/2;tube.renderOrder=2;g.add(tube);
+   const tube=new THREE.Mesh(new THREE.CylinderGeometry(0.66,0.66,len,40,1,true),new THREE.MeshPhysicalMaterial({color:'#e8f4ff',roughness:0.05,transmission:glassRefr()?1:0,transparent:true,opacity:0.28,thickness:0.1,side:THREE.DoubleSide,depthWrite:false,clearcoat:1}));tube.position.y=len/2;tube.renderOrder=2;g.add(tube);
    const turns=len/z.gap,pts=[];for(let k=0;k<=turns*28;k++){const a=k/28*Math.PI*2,y=k/28*z.gap;pts.push(new V(Math.cos(a)*0.5,y,Math.sin(a)*0.5))}
    const rot=new THREE.Group();g.add(rot);const hel=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),Math.ceil(turns*28),0.055,6),new THREE.MeshPhysicalMaterial({color:M.peg,roughness:0.25,metalness:0.6,clearcoat:1}));hel.castShadow=true;rot.add(hel);
    const core=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,len,8),poleM);core.position.y=len/2;rot.add(core);
@@ -1658,7 +1660,8 @@ function marbleMat(col,style,seed){
   sheen:style==='cat'?0.4:0,iridescence:style==='swirl'?0.25:style==='galaxy'?0.2:0,iridescenceIOR:1.4});
  matCache.set(key,m);return m;
 }
-const sphereGeo=new THREE.SphereGeometry(MR,64,32);
+const IS_MOBILE=(()=>{try{const ua=navigator.userAgent||'';return /Android|iPhone|iPad|iPod|Mobi|Silk|Kindle|Opera Mini/i.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1)||(matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<820)}catch(e){return false}})();
+const sphereGeo=new THREE.SphereGeometry(MR,IS_MOBILE?40:64,IS_MOBILE?20:32);
 // clear glass marbles: transmissive shell + twisted ribbon core (+ bubbles for prism)
 function ribbonGeo(w,h,twist,rainbow,base){
  const g=new THREE.PlaneGeometry(w,h,1,28),p=g.attributes.position,col=[],c=new THREE.Color();
@@ -1674,7 +1677,7 @@ function glassParts(col,style){
  const shell=new THREE.MeshPhysicalMaterial({color:prism?'#ffffff':C.clone().lerp(new THREE.Color('#ffffff'),0.72),transmission:1,thickness:0.45,ior:1.52,roughness:0,metalness:0,
   clearcoat:1,clearcoatRoughness:0,specularIntensity:1,envMapIntensity:1.6,attenuationColor:prism?new THREE.Color('#eef8ff'):C.clone().lerp(new THREE.Color('#ffffff'),0.35),attenuationDistance:prism?3:0.9,
   iridescence:prism?1:0.35,iridescenceIOR:1.7,iridescenceThicknessRange:[180,720]});
- if($('#glass').value==='refract'){shell.thickness=prism?1.1:0.85;shell.ior=prism?1.62:1.55;shell.envMapIntensity=2;shell.specularIntensity=1.2;shell.attenuationDistance=prism?2.2:0.7}
+ if(glassRefr()){shell.thickness=prism?1.1:0.85;shell.ior=prism?1.62:1.55;shell.envMapIntensity=2;shell.specularIntensity=1.2;shell.attenuationDistance=prism?2.2:0.7}
  const core=new THREE.MeshPhysicalMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:0.25,clearcoat:0.6,emissive:prism?'#ffffff':col,emissiveIntensity:prism?0.06:0.18});
  const ribbons=[];const n=prism?2:3;
  for(let k=0;k<n;k++)ribbons.push(ribbonGeo(MR*(prism?0.85:1.05),MR*1.55,prism?5.5:3.6,prism,C));
@@ -1966,7 +1969,7 @@ let cshM=null;const _cq=new THREE.Quaternion(),_cm=new THREE.Matrix4(),_cs=new V
 function contactShadows(){const on=$('#fx_cshadow').checked&&marbles.length;if(!cshM||cshM.count<marbles.length){if(cshM){scene.remove(cshM);cshM.geometry.dispose()}
   const tx=canvasTex(128,128,(x,w,h)=>{const g=x.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(0,0,0,0.85)');g.addColorStop(0.45,'rgba(0,0,0,0.45)');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h)});
   cshM=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,toneMapped:false}),Math.max(64,marbles.length));cshM.frustumCulled=false;cshM.renderOrder=3;scene.add(cshM)}
- cshM.visible=!!on;if(!on)return;const rtx=$('#rtx').value==='on';cshM.material.opacity=rtx?0.75:0.55;let k=0;
+ cshM.visible=!!on;if(!on)return;const rtx=rtxOn();cshM.material.opacity=rtx?0.75:0.55;let k=0;
  for(const m of marbles){if(!m.P||m.mode==='gone'){_cm.makeScale(0,0,0);cshM.setMatrixAt(k++,_cm);continue}const age=phase==='race'?raceT-(m.cnT??-9):0,n=m.cn||UP;const f=phase==='race'?clamp(1-age/0.15,0,1):1;
   if(f<=0.01){_cm.makeScale(0,0,0);cshM.setMatrixAt(k++,_cm);continue}_cp.copy(m.P).addScaledVector(phase==='race'?n:UP,-(MR-0.012));if(phase!=='race'){at(m.s,Fm);_cp.copy(m.P).addScaledVector(Fm.n,-(MR-0.012));_cq.setFromUnitVectors(UP,Fm.n)}else _cq.setFromUnitVectors(UP,n);
   const sc=MR*2.6*(0.8+0.2*f);_cm.compose(_cp,_cq,_cs.set(sc,1,sc));cshM.setMatrixAt(k++,_cm)}
@@ -2874,11 +2877,11 @@ function renderPip(dt){pipRect=null;const md=$('#pip').value;if(md==='off'||phas
  pipCam.position.copy(pipS.p);pipCam.lookAt(pipS.l);pipCam.aspect=pw/ph;pipCam.fov=46;pipCam.updateProjectionMatrix();
  const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(x,ch-yTop-ph,pw,ph);renderer.setViewport(x,ch-yTop-ph,pw,ph);
  renderer.render(scene,pipCam);renderer.setScissorTest(false);renderer.setViewport(0,0,cw,ch);renderer.shadowMap.autoUpdate=au;pipRect={x,y:yTop,w:pw,h:ph,label}}
-function renderFrame(){const g=$('#gfx').value,gr=$('#grade').value;
+function renderFrame(){const g=gfxV(),gr=$('#grade').value;
  if(post.comp){const G2=GRADES[gr]||GRADES.natural;post.comp.uniforms.sat.value=G2[0];post.comp.uniforms.con.value=G2[1];post.comp.uniforms.tint.value.set(...G2[2])}
  if((g==='std'&&gr==='natural')||!post.rt){renderer.setRenderTarget(null);renderer.render(scene,camera);return}
  renderer.setRenderTarget(post.rt);renderer.render(scene,camera);
- {const dk=g==='std'?0:({off:0,subtle:0.75,strong:1}[$('#dof').value]||0),aoOn=g!=='std'&&$('#rtx').value==='on';post.comp.uniforms.dofk.value=dk;post.comp.uniforms.aok.value=0;
+ {const dk=g==='std'?0:({off:0,subtle:0.75,strong:1}[LITE()?'off':$('#dof').value]||0),aoOn=g!=='std'&&rtxOn();post.comp.uniforms.dofk.value=dk;post.comp.uniforms.aok.value=0;
   if(dk||aoOn){const bg=scene.background,cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha(),au=renderer.shadowMap.autoUpdate,pv=particles?particles.visible:false;
    scene.background=null;renderer.setClearColor(new THREE.Color(9000,0,0),1);scene.overrideMaterial=post.depM;renderer.shadowMap.autoUpdate=false;if(particles)particles.visible=false;sky.visible=false;
    renderer.setRenderTarget(post.dep);renderer.render(scene,camera);
@@ -2890,8 +2893,16 @@ function renderFrame(){const g=$('#gfx').value,gr=$('#grade').value;
  pass(post.bright,{t:post.rt.texture},post.a);const aw=post.a.width,ah=post.a.height;
  for(let i=0;i<2;i++){pass(post.blur,{t:post.a.texture,dir:v2a.set((1+i)/aw,0)},post.b);pass(post.blur,{t:post.b.texture,dir:v2b.set(0,(1+i)/ah)},post.a)}
  post.comp.uniforms.k.value=g==='std'?0:g==='ultra'?0.8:0.62;pass(post.comp,{t:post.rt.texture,b:post.a.texture},null)}
-function applyGfx(){const g=$('#gfx').value,rt=$('#rtx')&&$('#rtx').value==='on',sz=g==='ultra'||rt?4096:2048;sun.shadow.radius=rt?5:(LOOK&&LOOK.overcast?8:2);sun.shadow.blurSamples=rt?16:8;if(sun.shadow.mapSize.x!==sz){sun.shadow.mapSize.set(sz,sz);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}}
-function applySize(){const [w,h]=$('#fmt').value.split('x').map(Number);W=w;H=h;const q=recording?1:Number($('#pq').value);Q=q;out.width=Math.round(W*q);out.height=Math.round(H*q);renderer.setSize(out.width,out.height,false);camera.aspect=W/H;camera.updateProjectionMatrix();setupPost()}
+// phones and tablets: skip the expensive effects (bloom, ambient occlusion, depth of field, refraction, big shadow maps, full-res preview)
+// unless Performance is set to Max quality. The settings themselves are left untouched, so Max quality brings them all back.
+function LITE(){const v=$('#perf')?$('#perf').value:'auto';return v==='fast'||(v==='auto'&&IS_MOBILE)}
+function gfxV(){return LITE()?'std':$('#gfx').value}
+function rtxOn(){return !LITE()&&!!$('#rtx')&&$('#rtx').value==='on'}
+function glassRefr(){return !LITE()&&$('#glass').value==='refract'}
+function perfNote(){const n=$('#perfnote');if(!n)return;const l=LITE();n.style.display=l?'':'none';n.textContent=l?(IS_MOBILE&&$('#perf').value==='auto'?'Phone/tablet detected: ':'')+'bloom, ambient occlusion, depth of field, refractive glass and big shadows are off, and the preview runs at half resolution. Pick Max quality to use the settings below.':''}
+function applyPerf(){perfNote();applyGfx();if(!recording)applySize();glassCache.clear();if(!busy&&TR&&!EXP)try{readOpts();relookUI()}catch(e){}}
+function applyGfx(){const g=gfxV(),rt=rtxOn(),sz=LITE()?1024:g==='ultra'||rt?4096:2048;sun.shadow.radius=rt?5:(LOOK&&LOOK.overcast?8:2);sun.shadow.blurSamples=rt?16:8;if(sun.shadow.mapSize.x!==sz){sun.shadow.mapSize.set(sz,sz);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}}
+function applySize(){const [w,h]=$('#fmt').value.split('x').map(Number);W=w;H=h;const q=recording?1:LITE()?Math.min(0.5,Number($('#pq').value)):Number($('#pq').value);Q=q;out.width=Math.round(W*q);out.height=Math.round(H*q);renderer.setSize(out.width,out.height,false);camera.aspect=W/H;camera.updateProjectionMatrix();setupPost()}
 let recorder=null,recording=false,chunks=[],videoBlob=null,videoExt='webm',dl=null,curTake=null;const takes=[];
 if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{dl=d}).catch(()=>{})}
 // save a file: through claude.ai's download prompt when available, otherwise as a normal browser download
@@ -3113,7 +3124,7 @@ function setCam(c){camMode=c;document.querySelectorAll('#cams button').forEach(b
 $('#cams').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCam(b.dataset.c)});
 $('#focus').onchange=e=>{focusId=e.target.value};
 $('#fov').oninput=e=>{fov=Number(e.target.value)};
-$('#fmt').onchange=()=>{if(!recording)applySize()};$('#gfx').onchange=applyGfx;$('#rtx').addEventListener('change',applyGfx);setTimeout(applyGfx,0);$('#pq').onchange=()=>{if(!recording)applySize()};
+$('#fmt').onchange=()=>{if(!recording)applySize()};$('#gfx').onchange=applyGfx;$('#perf').addEventListener('change',applyPerf);setTimeout(perfNote,0);$('#rtx').addEventListener('change',applyGfx);setTimeout(applyGfx,0);$('#pq').onchange=()=>{if(!recording)applySize()};
 $('#o_snd').onchange=e=>SND.setOn(e.target.checked);
 $('#vol').oninput=()=>SND.setOn($('#o_snd').checked);
 $('#mvol').oninput=()=>{if(SND.mus&&SND.musG){const t=SND.now();SND.musG.gain.cancelScheduledValues(t);SND.musG.gain.setTargetAtTime(SND.musLevel(),t,0.1)}};
