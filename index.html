@@ -360,7 +360,7 @@ window.addEventListener('error',e=>bad(e.message));setTimeout(()=>bad(''),30000)
  const sk=kids(S.snd),mi=sk.findIndex(isH3('music')),ti=sk.findIndex(isH3('spot triggers'));let mus=[],rest=sk;if(mi>=0){const end=ti>mi?ti:sk.length;mus=sk.slice(mi+1,end);rest=sk.slice(0,mi).concat(sk.slice(end))}
  const [sEff,sMore]=split(rest,isH3('sound board'));const pSnd=[grp('Music',mus),grp('Sound effects',sEff),grp('Sound board, your sounds & triggers',sMore,{adv:true})];
  // Video & export
- const pVid=[grp('Format & recording',kids(S.vid))];if(xsec){xsec.open=true;xsec.classList.add('grp');pVid.push(xsec)}
+ const pVid=[grp('Format & recording',kids(S.vid))];{const g=document.createElement('div');g.innerHTML='<div class="row" style="flex-wrap:wrap;gap:8px"><button type="button" class="btn ghost" id="diag_dl">Download log</button><button type="button" class="btn ghost" id="diag_copy">Copy log</button><button type="button" class="btn ghost" id="diag_clear">Clear</button></div><div class="row" style="font-size:12px;opacity:.75">Records frame times, slow moments, errors and events while you use the app. If something lags or freezes, reproduce it, then download the log (Ctrl+Shift+L) and send it to Claude. <span id="diag_msg" style="font-weight:600"></span></div>';pVid.push(grp('Diagnostics log',[...g.children]))}if(xsec){xsec.open=true;xsec.classList.add('grp');pVid.push(xsec)}
  // tabs
  const T=[['race','Race',pRace],['marbles','Marbles',pMar],['look','Look',pLook],['camera','Camera',pCam],['sound','Sound',pSnd],['video','Video',pVid]];
  const bar=document.createElement('div');bar.className='tabs';bar.setAttribute('role','tablist');bar.setAttribute('aria-label','Settings');const panels=[];
@@ -3333,6 +3333,75 @@ const DEFAULTS=getSettings();renderPresets();
 {const last=lsGet('mrs_last',null);if(last&&last.inputs&&last.inputs.sfx_land==='vineboom'&&!lsGet('mrs_mig_land',false)){last.inputs.sfx_land='none';lsSet('mrs_mig_land',true)}if(last&&last.inputs&&last.inputs.sfx_bucket==='boing'&&!lsGet('mrs_mig_bucket',false)){last.inputs.sfx_bucket='none';lsSet('mrs_mig_bucket',true)}if(last)try{applySettings(last)}catch(e){console.warn('could not restore settings',e)}}
 // phones and tablets start in portrait (Shorts 9:16), computers in YouTube 16:9; once only, so a format picked later sticks
 if(IS_MOBILE&&!lsGet('mrs_mig_mobfmt',false)){$('#fmt').value='1080x1920';lsSet('mrs_mig_mobfmt',true);try{applySize()}catch(e){}}
+// ===================== Diagnostics log =====================
+// Records frame times, which part of each frame was slow, long stalls with what the race/camera was doing,
+// errors and warnings, and key events. "Download log" saves a text file you can hand over for performance fixes.
+const DIAG=(()=>{
+ const T0=performance.now(),now=()=>performance.now(),secs=()=>((now()-T0)/1000);
+ const ring=(n)=>{const a=[];a.push2=v=>{a.push(v);if(a.length>n)a.shift()};return a};
+ const D={on:true,frames:0,events:ring(400),errors:ring(120),long:ring(200),perSec:ring(900),sec:{},cur:{},totals:{},rays:0,lastShot:'',hist:[0,0,0,0,0,0,0],phase:{}};
+ const HB=[16.9,20,33.4,50,100,250,1e9],HL=['≤16.7ms (60fps)','≤20ms','≤33ms (30fps)','≤50ms','≤100ms','≤250ms','>250ms (stall)'];
+ const st=()=>({phase:typeof phase!=='undefined'?phase:'?',raceT:typeof raceT!=='undefined'?+(+raceT).toFixed(2):null,shot:(typeof dir!=='undefined'&&dir)?dir.shot:null,zone:(typeof dir!=='undefined'&&dir&&dir.zone)?dir.zone.type:null,cam:typeof camMode!=='undefined'?camMode:null,exporting:!!(typeof EXP!=='undefined'&&EXP),recording:!!(typeof recording!=='undefined'&&recording)});
+ D.ev=(type,info)=>{D.events.push2({t:+secs().toFixed(2),type,...st(),...(info||{})})};
+ D.err=(kind,msg,stack)=>{msg=String(msg||'').slice(0,400);const last=D.errors[D.errors.length-1];if(last&&last.msg===msg){last.n++;return}D.errors.push2({t:+secs().toFixed(2),kind,msg,stack:String(stack||'').split('\n').slice(0,6).join(' | ').slice(0,700),n:1,...st()})};
+ window.addEventListener('error',e=>D.err('error',e.message,e.error&&e.error.stack));
+ window.addEventListener('unhandledrejection',e=>D.err('promise',e.reason&&(e.reason.message||e.reason),e.reason&&e.reason.stack));
+ for(const k of ['error','warn']){const o=console[k].bind(console);console[k]=(...a)=>{try{const m=a.map(x=>x&&x.message?x.message:typeof x==='object'?(()=>{try{return JSON.stringify(x)}catch(e){return String(x)}})():String(x)).join(' ');if(!/THREE\.|three\.module|deprecat/i.test(m))D.err('console.'+k,m,a.find(x=>x&&x.stack)?.stack)}catch(e){}o(...a)}}
+ // wrap a function so its time is added to this frame's section total
+ D.wrap=(name,fn)=>{if(typeof fn!=='function')return fn;const w=function(...a){if(!D.on)return fn.apply(this,a);const t=now();try{return fn.apply(this,a)}finally{const d=now()-t;D.cur[name]=(D.cur[name]||0)+d}};return w};
+ let lastF=0,sAcc={n:0,ms:0,worst:0,secs:{},rays:0},sStart=now();
+ D.frameStart=()=>{D.cur={};D.rays=0};
+ D.frameEnd=(tickMs)=>{if(!D.on)return;const t=now(),gap=lastF?t-lastF:0;lastF=t;D.frames++;
+  const s=st(),ph=s.exporting?'export':s.phase;
+  if(gap>0&&!document.hidden){let i=0;while(gap>HB[i])i++;D.hist[i]++;const P=D.phase[ph]||(D.phase[ph]={n:0,ms:0,worst:0,slow:0});P.n++;P.ms+=gap;P.worst=Math.max(P.worst,gap);if(gap>33.4)P.slow++}
+  for(const k in D.cur){const v=D.cur[k],tt=D.totals[k]||(D.totals[k]={ms:0,max:0,n:0});tt.ms+=v;tt.n++;if(v>tt.max)tt.max=v;sAcc.secs[k]=(sAcc.secs[k]||0)+v}
+  sAcc.n++;sAcc.ms+=gap;sAcc.worst=Math.max(sAcc.worst,gap);sAcc.rays+=D.rays;
+  // a long frame: keep what was happening and where the time went
+  if((gap>60||tickMs>40)&&!document.hidden&&D.frames>5){const parts={};for(const k in D.cur)if(D.cur[k]>0.5)parts[k]=+D.cur[k].toFixed(1);D.long.push2({t:+secs().toFixed(2),frameMs:+gap.toFixed(1),workMs:+tickMs.toFixed(1),rays:D.rays,...s,parts})}
+  const shot=(s.shot||'')+'/'+(s.zone||'');if(s.phase==='race'&&shot!==D.lastShot){D.lastShot=shot;D.ev('shot',{})}
+  if(t-sStart>=1000){let info={};try{const ri=renderer.info;info={calls:ri.render.calls,tris:ri.render.triangles,geo:ri.memory.geometries,tex:ri.memory.textures}}catch(e){}
+   const avg={};for(const k in sAcc.secs)avg[k]=+(sAcc.secs[k]/sAcc.n).toFixed(2);
+   D.perSec.push2({t:+secs().toFixed(0),...s,fps:+(sAcc.n*1000/(t-sStart)).toFixed(1),worstMs:+sAcc.worst.toFixed(1),rays:sAcc.rays,avgMs:avg,...info,heapMB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):undefined});
+   sAcc={n:0,ms:0,worst:0,secs:{},rays:0};sStart=t}};
+ D.device=()=>{let o={};try{o={userAgent:navigator.userAgent,mobile:typeof IS_MOBILE!=='undefined'?IS_MOBILE:null,perfSetting:$('#perf')?$('#perf').value:null,lite:typeof LITE==='function'?LITE():null,screen:screen.width+'x'+screen.height,window:innerWidth+'x'+innerHeight,dpr:devicePixelRatio,cores:navigator.hardwareConcurrency,memoryGB:navigator.deviceMemory,webcodecs:typeof VideoEncoder!=='undefined',three:typeof THREE!=='undefined'?THREE.REVISION:null}}catch(e){o.note='device info unavailable'}
+  try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');o.gpu=x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);o.webgl2=typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext;o.maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE)}catch(e){}
+  try{o.renderSize=renderer.domElement.width+'x'+renderer.domElement.height}catch(e){}return o};
+ D.text=()=>{const L=[],f=n=>n==null?'-':(+n).toFixed(1);
+  L.push('MARBLE RUN STUDIO · DIAGNOSTIC LOG','created '+new Date().toISOString()+' · session '+secs().toFixed(0)+' s · '+D.frames+' frames','page '+location.href.split('?')[0],'');
+  L.push('== DEVICE');for(const[k,v]of Object.entries(D.device()))L.push('  '+k+': '+v);L.push('');
+  L.push('== TRACK');try{L.push('  seed '+$('#seed').value+' · scene '+$('#scene').value+' · format '+$('#fmt').value+' · marbles '+(typeof marbles!=='undefined'?marbles.length:'?')+' · track length '+(TR?Math.round(TR.L)+' m':'-')+' · obstacles: '+(TR&&TR.shots?TR.shots.map(z=>z.type).join(', '):'-'))}catch(e){L.push('  (unavailable)')}L.push('');
+  L.push('== FRAME TIMES (whole session)');const tot=D.hist.reduce((a,b)=>a+b,0)||1;D.hist.forEach((n,i)=>L.push('  '+HL[i].padEnd(18)+String(n).padStart(7)+'  '+(n*100/tot).toFixed(1)+'%'));
+  L.push('  by phase:');for(const[k,P]of Object.entries(D.phase))L.push('    '+k.padEnd(10)+' avg '+f(P.ms/P.n)+' ms ('+f(1000*P.n/P.ms)+' fps) · worst '+f(P.worst)+' ms · slow frames '+(P.slow*100/P.n).toFixed(1)+'%');L.push('');
+  L.push('== WHERE THE TIME GOES (ms per frame: average / worst)');for(const[k,v]of Object.entries(D.totals).sort((a,b)=>b[1].ms-a[1].ms))L.push('  '+k.padEnd(14)+f(v.ms/Math.max(1,D.frames)).padStart(7)+' / '+f(v.max).padStart(7));L.push('');
+  L.push('== LONG FRAMES (frame > 60 ms or work > 40 ms; newest last)');if(!D.long.length)L.push('  none');for(const x of D.long)L.push('  t='+x.t+'s frame '+x.frameMs+'ms work '+x.workMs+'ms · '+x.phase+(x.raceT!=null?' @'+x.raceT+'s':'')+' · shot '+x.shot+(x.zone?'/'+x.zone:'')+(x.exporting?' · EXPORT':'')+' · rays '+x.rays+' · '+JSON.stringify(x.parts));L.push('');
+  L.push('== ERRORS & WARNINGS');if(!D.errors.length)L.push('  none');for(const e of D.errors)L.push('  t='+e.t+'s ['+e.kind+'] x'+e.n+' ('+e.phase+(e.raceT!=null?' @'+e.raceT:'')+') '+e.msg+(e.stack?'\n      '+e.stack:''));L.push('');
+  L.push('== EVENTS');for(const e of D.events){const{t,type,phase:p,raceT:r,shot,zone,cam,exporting,recording:rc,...rest}=e;L.push('  t='+t+'s '+type.padEnd(8)+' '+p+(r!=null?' @'+r:'')+(type==='shot'?' → '+shot+(zone?'/'+zone:''):'')+(Object.keys(rest).length?' '+JSON.stringify(rest):''))}L.push('');
+  L.push('== PER SECOND (newest last)');L.push('  t phase fps worstMs rays calls tris heapMB | avg ms per part');for(const p of D.perSec)L.push('  '+[p.t,p.exporting?'export':p.phase,p.fps,p.worstMs,p.rays,p.calls??'-',p.tris??'-',p.heapMB??'-'].join(' ')+' | '+Object.entries(p.avgMs).map(([k,v])=>k+' '+v).join(', '));L.push('');
+  L.push('== SETTINGS');try{L.push(JSON.stringify(getSettings()))}catch(e){L.push('(unavailable)')}
+  return L.join('\n')};
+ D.save=async()=>{const txt=D.text(),name='marble-run-log-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.txt';
+  try{const ok=await saveBlob(name,new Blob([txt],{type:'text/plain'}));return ok===false?'failed':'saved'}catch(e){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download=name;a.click();return 'saved'}catch(e2){return 'failed'}}};
+ D.copy=async()=>{try{await navigator.clipboard.writeText(D.text());return 'copied'}catch(e){return 'failed'}};
+ D.clear=()=>{D.events.length=D.errors.length=D.long.length=D.perSec.length=0;D.totals={};D.phase={};D.hist=[0,0,0,0,0,0,0];D.frames=0;D.ev('cleared')};
+ return D})();
+// time the main parts of each frame
+physStep=DIAG.wrap('physics',physStep);updateCamera=DIAG.wrap('camera',updateCamera);renderFrame=DIAG.wrap('render',renderFrame);renderPip=DIAG.wrap('pip',renderPip);
+drawHUD=DIAG.wrap('hud',drawHUD);lifeTick=DIAG.wrap('life',lifeTick);updateTrails=DIAG.wrap('trails',updateTrails);
+occHit=(f=>function(...a){DIAG.rays++;return f.apply(this,a)})(occHit);
+tick=(f=>function(dt){DIAG.frameStart();const t=performance.now();try{return f.call(this,dt)}finally{DIAG.frameEnd(performance.now()-t)}})(tick);
+{const b=build;build=async function(...a){const t=performance.now();DIAG.ev('build',{});try{return await b.apply(this,a)}finally{DIAG.ev('built',{ms:Math.round(performance.now()-t),seed:$('#seed').value,scene:$('#scene').value,obstacles:TR&&TR.shots?TR.shots.length:0})}}}
+{const sr=startRace;startRace=function(...a){DIAG.ev('race',{record:!!a[0]});return sr.apply(this,a)}}
+{const of=onFinish;onFinish=function(m,...a){const r=of.call(this,m,...a);try{const n=marbles.filter(x=>x.fin!=null).length;if(n===1)DIAG.ev('winner',{marble:m.id});else if(n===marbles.filter(x=>x.out==null).length)DIAG.ev('all in',{})}catch(e){}return r}}
+{const se=startExport;startExport=function(...a){DIAG.ev('export',{});return se.apply(this,a)}}
+window.MRS_DIAG=DIAG;
+// diagnostics buttons (Video tab) and Ctrl+Shift+L to download the log
+{const say=m=>{const n=$('#diag_msg');if(n){n.textContent=m;clearTimeout(say.t);say.t=setTimeout(()=>n.textContent='',4000)}};
+ const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
+ on('diag_dl',async()=>say((await DIAG.save())==='saved'?'Log saved.':'Could not save; try Copy log.'));
+ on('diag_copy',async()=>say((await DIAG.copy())==='copied'?'Log copied: paste it into the chat.':'Copy was blocked; use Download log.'));
+ on('diag_clear',()=>{DIAG.clear();say('Log cleared. Reproduce the problem, then download.')});
+ window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.shiftKey&&(e.key==='L'||e.key==='l')){e.preventDefault();DIAG.save()}})}
+
 build('Loading Marble Run Studio');
 requestAnimationFrame(frame);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(!busy&&TR)buildWorld($('#mat').value)});
